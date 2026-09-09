@@ -1,0 +1,66 @@
+# Render blueprint — deploys the API (Docker) and the dashboard (static site).
+# In the Render dashboard: New + → Blueprint → pick this repo. Render reads
+# this file and provisions both services, wiring their URLs to each other.
+services:
+  # -------------------------------------------------------------- backend API
+  - type: web
+    name: forest-fire-api
+    runtime: docker
+    repo: https://github.com/Charan666-one/AI-Forest-Fire-Smoke-Detection
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: JSON_LOGS
+        value: "true"
+      - key: RATE_LIMIT
+        value: 60/minute
+      # Allow the dashboard's origin through CORS (auto-filled with its host).
+      - key: ALLOWED_ORIGINS
+        fromService:
+          type: web
+          name: forest-fire-dashboard
+          property: host
+      # Optional shared-secret auth. Left empty so the public dashboard works;
+      # set a value to require X-API-Key (server-to-server clients only).
+      - key: API_KEY
+        sync: false
+
+  # -------------------------------------------------------- frontend dashboard
+  - type: web
+    name: forest-fire-dashboard
+    runtime: static
+    repo: https://github.com/Charan666-one/AI-Forest-Fire-Smoke-Detection
+    rootDir: frontend/dashboard
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      # Point the dashboard at the API (auto-filled with the API's host;
+      # the app promotes a bare host to https at runtime).
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: forest-fire-api
+          property: host
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer

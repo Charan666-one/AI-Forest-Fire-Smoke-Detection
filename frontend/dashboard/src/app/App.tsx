@@ -84,8 +84,10 @@ export default function App() {
   const [featureImportance, setFeatureImportance] = useState(FALLBACK_IMPORTANCE);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
 
-  const API_BASE =
+  const rawApiUrl =
     (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000';
+  // A bare hostname (from the host's service discovery) is promoted to https.
+  const API_BASE = /:\/\//.test(rawApiUrl) ? rawApiUrl : `https://${rawApiUrl}`;
   const API_URL = `${API_BASE}/predict`;
 
   useEffect(() => {

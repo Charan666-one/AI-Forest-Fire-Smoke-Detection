@@ -45,7 +45,17 @@ class Settings(BaseSettings):
 
     @property
     def origins(self) -> list[str]:
-        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        # A bare hostname (e.g. from a platform's service-discovery value) is
+        # promoted to an https origin so CORS matching works out of the box.
+        result = []
+        for origin in self.allowed_origins.split(","):
+            origin = origin.strip()
+            if not origin:
+                continue
+            if origin != "*" and "://" not in origin:
+                origin = f"https://{origin}"
+            result.append(origin)
+        return result
 
     @property
     def is_production(self) -> bool:
