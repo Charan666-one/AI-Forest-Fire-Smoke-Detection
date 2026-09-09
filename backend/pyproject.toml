@@ -1,0 +1,21 @@
+[project]
+name = "forest-fire-detection-api"
+version = "1.0.0"
+description = "FastAPI service for aerial fire & smoke risk prediction"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "ignore::UserWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# B008: Depends(...) in argument defaults is the idiomatic FastAPI pattern.
+ignore = ["E501", "B008"]
