@@ -6,6 +6,15 @@ This project combines **Machine Learning + FastAPI + React + Data Visualization*
 
 ---
 
+## 🌐 Live Demo
+
+- **Dashboard:** https://ai-forest-fire-smoke-detection-1.onrender.com
+- **API:** https://ai-forest-fire-smoke-detection.onrender.com/health
+
+> Deployed on Render. The free-tier API sleeps after inactivity, so the first request may take ~50s to wake.
+
+---
+
 ## 📌 Project Overview
 
 Forest fires are one of the most dangerous environmental disasters, causing large-scale destruction to ecosystems, wildlife, human settlements, and air quality.
@@ -89,30 +98,31 @@ The system includes:
 ```bash
 AI-Forest-Fire-Smoke-Detection/
 │
-├── backend/
-│   ├── app.py
+├── backend/                     # FastAPI service
+│   ├── app/                     # config · logging · schemas · ml · security · main
+│   ├── tests/                   # pytest API tests
+│   ├── train.py                 # reproducible training → model.pkl + metrics.json
+│   ├── gunicorn.conf.py         # production server config
 │   ├── forest_fire_model.pkl
-│   └── .gitignore
+│   ├── requirements.txt
+│   └── Dockerfile
 │
 ├── frontend/
-│   └── Premium AI Climate-Tech Dashboard/
+│   └── dashboard/               # React + Vite climate-tech dashboard
 │       ├── src/
 │       ├── package.json
-│       └── vite.config.ts
+│       └── Dockerfile
 │
 ├── dataset/
 │   └── Forest Fire Smoke Dataset - Sheet1 (1).csv
 │
-├── images/
-│   ├── confusion matrix.png
-│   ├── hm.png
-│   ├── roc_curve_visual.png
-│   └── roccurve.png
+├── images/                      # confusion matrix, ROC curve, heatmap
+├── notebooks/                   # exploratory Colab notebook
 │
-├── notebooks/
-│   └── AI_Based_Forest_Fire_Smoke_Detection_Capstone.ipynb
-│
-├── .gitignore
+├── docker-compose.yml           # run the full stack
+├── render.yaml                  # one-click Render deploy blueprint
+├── .github/workflows/ci.yml     # CI: lint · test · build
+├── Makefile
 └── README.md
 ```
 
@@ -211,7 +221,7 @@ pip install -r requirements.txt
 Run backend:
 
 ```bash
-uvicorn app:app --reload
+uvicorn app.main:app --reload
 ```
 
 Backend runs on:
@@ -233,7 +243,7 @@ http://127.0.0.1:8000/docs
 Open new terminal:
 
 ```bash
-cd frontend/"Premium AI Climate-Tech Dashboard"
+cd frontend/dashboard
 ```
 
 Install packages:

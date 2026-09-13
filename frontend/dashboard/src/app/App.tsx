@@ -36,30 +36,44 @@ interface PredictionResponse {
   model_version?: string;
 }
 
-const featureImportanceData = [
-  { name: 'Hot Pixel Fraction', importance: 0.24 },
-  { name: 'Red/Blue Ratio', importance: 0.19 },
-  { name: 'Smoke Whiteness', importance: 0.16 },
-  { name: 'Haze Index', importance: 0.13 },
-  { name: 'Edge Density', importance: 0.11 },
-  { name: 'Mean Red', importance: 0.08 },
-  { name: 'Intensity Std', importance: 0.05 },
-  { name: 'Local Contrast', importance: 0.04 },
+// Fallback shown only if /model-info can't be reached; the live values come
+// from the backend and reflect the actual trained model.
+const FALLBACK_IMPORTANCE = [
+  { name: 'Mean Red', importance: 0.26 },
+  { name: 'Smoke Whiteness', importance: 0.21 },
+  { name: 'Hot Pixel Fraction', importance: 0.18 },
+  { name: 'Intensity Std', importance: 0.15 },
+  { name: 'Red/Blue Ratio', importance: 0.07 },
+  { name: 'Mean Blue', importance: 0.03 },
+  { name: 'Edge Density', importance: 0.03 },
+  { name: 'Mean Green', importance: 0.03 },
 ];
 
+// Convert snake_case feature keys from the API into display labels.
+const prettyFeature = (name: string) =>
+  name
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
+    .replace('Red Blue Ratio', 'Red/Blue Ratio');
+
 export default function App() {
-  const [features, setFeatures] = useState<Features>({
-    mean_red: 120,
-    mean_green: 80,
-    mean_blue: 60,
-    red_blue_ratio: 2.0,
-    smoke_whiteness: 0.3,
-    haze_index: 0.4,
-    edge_density: 0.5,
-    hot_pixel_fraction: 0.02,
-    intensity_std: 25,
-    local_contrast: 0.6,
-  });
+  // Model was trained on ~0-1 normalized features. These defaults are a
+  // low-risk (no-fire) sample; keep every value in the trained range.
+  const DEFAULT_FEATURES: Features = {
+    mean_red: 0.52,
+    mean_green: 0.3,
+    mean_blue: 0.27,
+    red_blue_ratio: 1.96,
+    smoke_whiteness: 0.47,
+    haze_index: 0.33,
+    edge_density: 0.22,
+    hot_pixel_fraction: 0.16,
+    intensity_std: 0.07,
+    local_contrast: 0.52,
+  };
+
+  const [features, setFeatures] = useState<Features>(DEFAULT_FEATURES);
 
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -67,19 +81,42 @@ export default function App() {
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
   const [apiResponse, setApiResponse] = useState<any>(null);
   const [showApiResponse, setShowApiResponse] = useState(false);
+  const [featureImportance, setFeatureImportance] = useState(FALLBACK_IMPORTANCE);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
 
-  const API_URL = 'http://localhost:8000/predict';
+  const rawApiUrl =
+    (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000';
+  // A bare hostname (from the host's service discovery) is promoted to https.
+  const API_BASE = /:\/\//.test(rawApiUrl) ? rawApiUrl : `https://${rawApiUrl}`;
+  const API_URL = `${API_BASE}/predict`;
 
   useEffect(() => {
     checkBackendHealth();
+    loadModelInfo();
   }, []);
 
   const checkBackendHealth = async () => {
     try {
-      await axios.get('http://localhost:8000/health', { timeout: 2000 });
+      await axios.get(`${API_BASE}/health`, { timeout: 2000 });
       setBackendOnline(true);
     } catch {
       setBackendOnline(false);
+    }
+  };
+
+  const loadModelInfo = async () => {
+    try {
+      const { data } = await axios.get(`${API_BASE}/model-info`, { timeout: 3000 });
+      if (Array.isArray(data.feature_importance) && data.feature_importance.length) {
+        setFeatureImportance(
+          data.feature_importance.map((f: { name: string; importance: number }) => ({
+            name: prettyFeature(f.name),
+            importance: f.importance,
+          }))
+        );
+      }
+    } catch {
+      // Keep the fallback importances if the endpoint is unavailable.
     }
   };
 
@@ -89,10 +126,12 @@ export default function App() {
 
   const handlePredict = async () => {
     setLoading(true);
+    const startedAt = performance.now();
     try {
       const response = await axios.post<PredictionResponse>(API_URL, features, {
         timeout: 5000,
       });
+      setLatencyMs(Math.round(performance.now() - startedAt));
       setPrediction(response.data);
       setApiResponse(response.data);
       setBackendOnline(true);
@@ -121,33 +160,23 @@ export default function App() {
   };
 
   const handleReset = () => {
-    setFeatures({
-      mean_red: 120,
-      mean_green: 80,
-      mean_blue: 60,
-      red_blue_ratio: 2.0,
-      smoke_whiteness: 0.3,
-      haze_index: 0.4,
-      edge_density: 0.5,
-      hot_pixel_fraction: 0.02,
-      intensity_std: 25,
-      local_contrast: 0.6,
-    });
+    setFeatures(DEFAULT_FEATURES);
     toast.info('Features reset to defaults');
   };
 
   const loadSampleData = () => {
+    // A high-risk (fire) sample, all values in the trained 0-1 range.
     setFeatures({
-      mean_red: 185,
-      mean_green: 95,
-      mean_blue: 70,
-      red_blue_ratio: 2.64,
-      smoke_whiteness: 0.72,
-      haze_index: 0.68,
-      edge_density: 0.43,
-      hot_pixel_fraction: 0.08,
-      intensity_std: 38,
-      local_contrast: 0.52,
+      mean_red: 0.73,
+      mean_green: 0.49,
+      mean_blue: 0.55,
+      red_blue_ratio: 1.32,
+      smoke_whiteness: 0.71,
+      haze_index: 0.63,
+      edge_density: 0.33,
+      hot_pixel_fraction: 0.36,
+      intensity_std: 0.26,
+      local_contrast: 0.7,
     });
     toast.info('Sample high-risk data loaded');
   };
@@ -240,31 +269,31 @@ export default function App() {
                     value={features.mean_red}
                     onChange={(v) => updateFeature('mean_red', v)}
                     min={0}
-                    max={255}
-                    step={1}
+                    max={1}
+                    step={0.01}
                   />
                   <FeatureInput
                     label="Mean Green"
                     value={features.mean_green}
                     onChange={(v) => updateFeature('mean_green', v)}
                     min={0}
-                    max={255}
-                    step={1}
+                    max={1}
+                    step={0.01}
                   />
                   <FeatureInput
                     label="Mean Blue"
                     value={features.mean_blue}
                     onChange={(v) => updateFeature('mean_blue', v)}
                     min={0}
-                    max={255}
-                    step={1}
+                    max={1}
+                    step={0.01}
                   />
                   <FeatureInput
                     label="Red/Blue Ratio"
                     value={features.red_blue_ratio}
                     onChange={(v) => updateFeature('red_blue_ratio', v)}
                     min={0}
-                    max={5}
+                    max={11}
                     step={0.1}
                   />
                 </CollapsibleSection>
@@ -312,8 +341,8 @@ export default function App() {
                     value={features.intensity_std}
                     onChange={(v) => updateFeature('intensity_std', v)}
                     min={0}
-                    max={100}
-                    step={1}
+                    max={1}
+                    step={0.01}
                   />
                   <FeatureInput
                     label="Local Contrast"
@@ -402,11 +431,13 @@ export default function App() {
                       <div className="rounded-xl bg-slate-900/50 p-4 ring-1 ring-white/5">
                         <div className="text-xs text-slate-400">Response Time</div>
                         <div className="mt-1 text-2xl font-semibold text-white">
-                          &lt;100ms
+                          {latencyMs !== null ? `${latencyMs}ms` : '—'}
                         </div>
                         <div className="mt-2 flex items-center gap-1.5">
                           <div className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" />
-                          <span className="text-xs text-emerald-400">Fast</span>
+                          <span className="text-xs text-emerald-400">
+                            {latencyMs !== null && latencyMs < 300 ? 'Fast' : 'Measured'}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -490,7 +521,7 @@ export default function App() {
                 </p>
               </div>
               <div className="p-4">
-                <FeatureImportanceChart data={featureImportanceData} />
+                <FeatureImportanceChart data={featureImportance} />
               </div>
             </motion.div>
 
@@ -561,7 +592,9 @@ export default function App() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-slate-400">Response Time</span>
-                  <span className="text-sm font-medium text-white">&lt; 100ms</span>
+                  <span className="text-sm font-medium text-white">
+                    {latencyMs !== null ? `${latencyMs}ms` : '—'}
+                  </span>
                 </div>
               </div>
             </motion.div>

@@ -1,0 +1,39 @@
+{
+  "algorithm": "RandomForestClassifier",
+  "sklearn_version": "1.8.0",
+  "n_samples": 3000,
+  "n_features": 10,
+  "features": [
+    "mean_red",
+    "mean_green",
+    "mean_blue",
+    "red_blue_ratio",
+    "intensity_std",
+    "edge_density",
+    "smoke_whiteness",
+    "haze_index",
+    "hot_pixel_fraction",
+    "local_contrast"
+  ],
+  "test_size": 0.2,
+  "random_state": 42,
+  "accuracy": 0.925,
+  "precision_fire": 0.9418,
+  "recall_fire": 0.8396,
+  "f1_fire": 0.8878,
+  "roc_auc": 0.9661,
+  "roc_auc_cv_mean": 0.9688,
+  "roc_auc_cv_std": 0.0072,
+  "feature_importance": {
+    "mean_red": 0.2587,
+    "smoke_whiteness": 0.2123,
+    "hot_pixel_fraction": 0.1751,
+    "intensity_std": 0.146,
+    "red_blue_ratio": 0.067,
+    "mean_blue": 0.0301,
+    "edge_density": 0.0289,
+    "mean_green": 0.0282,
+    "haze_index": 0.027,
+    "local_contrast": 0.0266
+  }
+}

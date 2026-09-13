@@ -1,0 +1,34 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    image: forest-fire-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      ENVIRONMENT: "production"
+      ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:5173"
+      LOG_LEVEL: "INFO"
+      # Set a strong key to require X-API-Key on inference endpoints:
+      # API_KEY: "change-me"
+      RATE_LIMIT: "60/minute"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend/dashboard
+      args:
+        VITE_API_URL: "http://localhost:8000"
+    image: forest-fire-dashboard
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy

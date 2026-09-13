@@ -1,0 +1,15 @@
+# Backend runtime dependencies (pinned).
+# The model in forest_fire_model.pkl is serialized with scikit-learn 1.8.0 —
+# keep this pin in sync with the version used to train/save the model to avoid
+# InconsistentVersionWarning and possibly invalid predictions.
+fastapi==0.136.1
+uvicorn[standard]==0.47.0
+gunicorn==26.2.0
+scikit-learn==1.8.0
+joblib==1.5.3
+numpy==2.4.5
+pandas==3.0.3
+pydantic==2.13.4
+pydantic-settings==2.15.0
+slowapi==0.1.10
+prometheus-fastapi-instrumentator==8.1.0

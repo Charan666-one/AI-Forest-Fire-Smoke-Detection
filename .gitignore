@@ -1,7 +1,22 @@
+# Python
 .venv/
-node_modules/
 __pycache__/
-.DS_Store
 *.pyc
 *.pyo
+.pytest_cache/
+.ruff_cache/
+
+# Environment / secrets
+.env
+.env.local
+*.env
+
+# Node / frontend
+node_modules/
+dist/
+
+# Build / archives
 *.zip
+
+# OS
+.DS_Store
