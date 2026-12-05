@@ -341,6 +341,10 @@ Possible upgrades:
 
 ---
 
+## THE DEPLOYED PROJECT LINK :
+
+https://ai-forest-fire-smoke-detection-1.onrender.com/
+
 # 👨‍💻 Author
 
 **P. Sri Sai Charan**  
