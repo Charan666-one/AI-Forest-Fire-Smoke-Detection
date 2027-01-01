@@ -4,6 +4,7 @@ import { Activity, Zap, BarChart3, TrendingUp, ChevronDown, Database, Cpu, Clock
 import { toast } from 'sonner';
 import axios from 'axios';
 import { Header } from './components/Header';
+import { STATUS_DOT, STATUS_LABEL, type BackendStatus } from './backendStatus';
 import { StatCard } from './components/StatCard';
 import { FeatureInput } from './components/FeatureInput';
 import { RiskGauge } from './components/RiskGauge';
@@ -57,6 +58,29 @@ const prettyFeature = (name: string) =>
     .join(' ')
     .replace('Red Blue Ratio', 'Red/Blue Ratio');
 
+/** How often to knock while the API wakes, and when to call it offline. */
+const WAKE_RETRY_MS = 4000;
+const SLOW_RETRY_MS = 20000;
+const WAKE_LIMIT_MS = 150000;
+
+const READY = {
+  title: 'Ready for Analysis',
+  body: 'Adjust the feature parameters and click "Analyze Fire Risk" to start prediction.',
+};
+
+const EMPTY_STATE: Record<BackendStatus, { title: string; body: string }> = {
+  connecting: READY,
+  online: READY,
+  waking: {
+    title: 'Waking up the server',
+    body: 'It sleeps when nobody is using it, so the first visit takes up to a minute. The button unlocks by itself.',
+  },
+  offline: {
+    title: 'The server is not answering',
+    body: 'Still trying in the background. The button unlocks as soon as it responds.',
+  },
+};
+
 export default function App() {
   // Model was trained on ~0-1 normalized features. These defaults are a
   // low-risk (no-fire) sample; keep every value in the trained range.
@@ -77,7 +101,8 @@ export default function App() {
 
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [backendOnline, setBackendOnline] = useState(true);
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>('connecting');
+  const backendOnline = backendStatus === 'online';
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
   const [apiResponse, setApiResponse] = useState<any>(null);
   const [showApiResponse, setShowApiResponse] = useState(false);
@@ -90,19 +115,37 @@ export default function App() {
   const API_BASE = /:\/\//.test(rawApiUrl) ? rawApiUrl : `https://${rawApiUrl}`;
   const API_URL = `${API_BASE}/predict`;
 
+  // The API runs on free hosting that sleeps when idle and takes up to a
+  // minute to wake. The first request wakes it, so keep asking until it
+  // answers instead of reporting it offline after one try.
   useEffect(() => {
-    checkBackendHealth();
-    loadModelInfo();
-  }, []);
+    if (backendOnline) return;
 
-  const checkBackendHealth = async () => {
-    try {
-      await axios.get(`${API_BASE}/health`, { timeout: 2000 });
-      setBackendOnline(true);
-    } catch {
-      setBackendOnline(false);
-    }
-  };
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startedAt = Date.now();
+
+    const check = async () => {
+      try {
+        await axios.get(`${API_BASE}/health`, { timeout: 10000 });
+        if (cancelled) return;
+        setBackendStatus('online');
+        loadModelInfo();
+      } catch {
+        if (cancelled) return;
+        const givenUp = Date.now() - startedAt > WAKE_LIMIT_MS;
+        setBackendStatus(givenUp ? 'offline' : 'waking');
+        timer = setTimeout(check, givenUp ? SLOW_RETRY_MS : WAKE_RETRY_MS);
+      }
+    };
+
+    check();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // Restart only when the API is lost or found, not on every status change.
+  }, [backendOnline]);
 
   const loadModelInfo = async () => {
     try {
@@ -129,12 +172,11 @@ export default function App() {
     const startedAt = performance.now();
     try {
       const response = await axios.post<PredictionResponse>(API_URL, features, {
-        timeout: 5000,
+        timeout: 15000,
       });
       setLatencyMs(Math.round(performance.now() - startedAt));
       setPrediction(response.data);
       setApiResponse(response.data);
-      setBackendOnline(true);
 
       const newRecord: PredictionRecord = {
         id: crypto.randomUUID(),
@@ -150,10 +192,18 @@ export default function App() {
         description: response.data.message,
       });
     } catch (error) {
-      setBackendOnline(false);
-      toast.error('Prediction failed', {
-        description: 'Unable to connect to the backend API',
-      });
+      // An HTTP status means the API is up and refused this request. Only
+      // silence means it went back to sleep.
+      if (axios.isAxiosError(error) && error.response) {
+        toast.error('Prediction failed', {
+          description: `The API returned an error (${error.response.status}).`,
+        });
+      } else {
+        setBackendStatus('waking');
+        toast.error('The server went to sleep', {
+          description: 'Waking it up now. Try again when the button unlocks.',
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -199,7 +249,7 @@ export default function App() {
         }}
       />
 
-      <Header backendOnline={backendOnline} predictionCount={predictions.length} />
+      <Header backendStatus={backendStatus} predictionCount={predictions.length} />
 
       <main className="mx-auto max-w-[1800px] px-6 py-8">
         {/* Hero Section */}
@@ -225,7 +275,7 @@ export default function App() {
             />
             <StatCard
               label="API Status"
-              value={backendOnline ? 'Online' : 'Offline'}
+              value={STATUS_LABEL[backendStatus]}
               icon={Activity}
             />
             <StatCard
@@ -362,7 +412,11 @@ export default function App() {
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-500/20 transition-all hover:shadow-teal-500/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Flame className="size-4" />
-                    {loading ? 'Analyzing...' : 'Analyze Fire Risk'}
+                    {loading
+                      ? 'Analyzing...'
+                      : backendStatus === 'waking'
+                        ? 'Waking up the server...'
+                        : 'Analyze Fire Risk'}
                   </button>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -495,10 +549,10 @@ export default function App() {
                       <Zap className="size-10 text-slate-600" />
                     </div>
                     <h4 className="text-xl font-semibold text-white">
-                      Ready for Analysis
+                      {EMPTY_STATE[backendStatus].title}
                     </h4>
-                    <p className="mt-2 max-w-sm text-sm text-slate-400">
-                      Adjust the feature parameters and click "Analyze Fire Risk" to start prediction.
+                    <p className="mt-2 max-w-sm text-sm text-slate-400" role="status">
+                      {EMPTY_STATE[backendStatus].body}
                     </p>
                   </div>
                 )}
@@ -576,18 +630,20 @@ export default function App() {
                   <span className="text-sm text-slate-400">Backend API</span>
                   <div className="flex items-center gap-2">
                     <div
-                      className={`size-2 rounded-full ${backendOnline ? 'bg-emerald-400' : 'bg-slate-500'}`}
+                      className={`size-2 rounded-full ${STATUS_DOT[backendStatus]}`}
                     />
                     <span className="text-sm font-medium text-white">
-                      {backendOnline ? 'Operational' : 'Offline'}
+                      {backendOnline ? 'Operational' : STATUS_LABEL[backendStatus]}
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-slate-400">Prediction Engine</span>
                   <div className="flex items-center gap-2">
-                    <div className="size-2 rounded-full bg-emerald-400" />
-                    <span className="text-sm font-medium text-white">Ready</span>
+                    <div className={`size-2 rounded-full ${STATUS_DOT[backendStatus]}`} />
+                    <span className="text-sm font-medium text-white">
+                      {backendOnline ? 'Ready' : 'Waiting for API'}
+                    </span>
                   </div>
                 </div>
                 <div className="flex items-center justify-between">

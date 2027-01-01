@@ -1,12 +1,13 @@
 import { Flame, Activity, Wifi } from 'lucide-react';
 import { format } from 'date-fns';
+import { STATUS_DOT, STATUS_LABEL, type BackendStatus } from '../backendStatus';
 
 interface HeaderProps {
-  backendOnline: boolean;
+  backendStatus: BackendStatus;
   predictionCount: number;
 }
 
-export function Header({ backendOnline, predictionCount }: HeaderProps) {
+export function Header({ backendStatus, predictionCount }: HeaderProps) {
   return (
     <header className="sticky top-0 z-50 border-b border-white/5 bg-[#0B0F14]/80 backdrop-blur-xl">
       <div className="mx-auto max-w-[1800px] px-6 py-4">
@@ -27,9 +28,9 @@ export function Header({ backendOnline, predictionCount }: HeaderProps) {
 
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2 rounded-lg bg-slate-900/50 px-3 py-1.5 ring-1 ring-white/5">
-              <div className={`size-1.5 rounded-full ${backendOnline ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]' : 'bg-slate-500'}`} />
+              <div className={`size-1.5 rounded-full ${STATUS_DOT[backendStatus]}`} />
               <span className="text-xs text-slate-300">
-                {backendOnline ? 'System Online' : 'Offline'}
+                {backendStatus === 'online' ? 'System Online' : STATUS_LABEL[backendStatus]}
               </span>
             </div>
 
